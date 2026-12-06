@@ -164,21 +164,22 @@ export async function gravarMaoDeObra(entrada: MaoDeObraEntrada): Promise<{ mens
       if (!codTabelaPreco || valorUnitario == null) {
         throw new Error('Não existe tabela de preço válida para o serviço e a data informados.');
       }
-        await connection.execute(
+        const inserido = await connection.execute(
           `INSERT INTO csintegracao.APONTAMENTO_app (
            id_apont, data_apontamento, cod_agenciador, cod_fazenda, zona, cod_talhao,
            cod_atividade, cod_funcionario, quantidade, cod_grupoempresa, cod_empresa,
            cod_filial, cod_grupoempresa_tabpreco, cod_empresa_tabpreco, cod_tabelapreco,
            valor_unitario, importado, origem_importacao, desconsiderar, observacao
            ) VALUES (
-           :idApont, TRUNC(:dataApontamento), :codAgenciador, :codFazenda, :zona, :codTalhao,
+           :idApont, TO_DATE(:dataApontamento, 'FXYYYY-MM-DD'), :codAgenciador, :codFazenda, :zona, :codTalhao,
            :codAtividade, :codFuncionario, :quantidade, :codGrupoempresa, :codEmpresa,
            :codFilial, :codGrupoempresa, :codEmpresa, :codTabelaPreco,
            :valorUnitario, 'N', 1, 'N', :observacao
-           )`,
+           ) RETURNING TO_CHAR(data_apontamento, 'YYYY-MM-DD') INTO :dataGravada`,
           {
             idApont,
-            dataApontamento: data,
+            dataApontamento: entrada.dataApontamento,
+            dataGravada: { dir: driver.BIND_OUT, type: driver.STRING, maxSize: 10 },
             codFazenda: entrada.codFazenda,
             codTalhao: entrada.codTalhao,
           zona,
@@ -195,6 +196,11 @@ export async function gravarMaoDeObra(entrada: MaoDeObraEntrada): Promise<{ mens
           },
           { autoCommit: false },
         );
+        const retornoData = inserido.outBinds?.dataGravada;
+        const dataGravada = Array.isArray(retornoData) ? retornoData[0] : retornoData;
+        if (dataGravada !== entrada.dataApontamento) {
+          throw new Error(`O Oracle retornou a data ${dataGravada ?? 'não informada'} para o apontamento de ${entrada.dataApontamento}. A gravação foi desfeita. Verifique as regras da tabela CSINTEGRACAO.APONTAMENTO_APP.`);
+        }
         await connection.commit();
       } catch (erro) {
         await connection.rollback().catch(() => undefined);

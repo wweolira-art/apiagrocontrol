@@ -1,3 +1,7 @@
+import { atenderEnvioAbastecimento } from './api-envio-abastecimento.mjs';
+import { readAuthBody } from './auth.ts';
+import { atenderBomba } from './api-bomba.mjs';
+import { consultarSql } from './oracle.ts';
 import { buscarFuncionarioUsuario } from './usuario-funcionario.ts';
 import { listarEquipamentosEmLote } from './irrigacao-lote.ts';
 import { incluirParametrosFixos, validarParametrosFixos } from './irrigacao-parametros.ts';
@@ -337,6 +341,8 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', `http://localhost:${PORT}`);
 
   if (await authGuard(req, res, url.pathname)) return;
+  if (await atenderEnvioAbastecimento(req, res, url, consultarSql, withOracleGravacao, readAuthBody)) return;
+  if (await atenderBomba(req, res, url, consultarSql)) return;
   if (await atenderBiometriaLocal(req, res, url, SERVER_DIR)) return;
 
   if (req.method === 'GET' && url.pathname === '/api/localizacao') {
@@ -742,10 +748,11 @@ const server = http.createServer(async (req, res) => {
       JSON.stringify({
         ok: true,
         servico: 'AgroControl API',
-        versao: '2026-10-20-auth',
+        versao: '2026-12-06-abastecimento-envio',
         publicUrl,
         oracle: oracleConfigurado(),
         rotas: [
+          'POST /api/abastecimento/enviar',
           'POST /api/auth/login',
           'GET /api/auth/me',
           'POST /api/auth/logout',
@@ -767,7 +774,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   res.writeHead(404, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ mensagem: 'Rota não encontrada' }));
+  res.end(JSON.stringify({ mensagem: 'Rota não encontrada', metodo: req.method, rota: url.pathname, versao: '2026-12-06-abastecimento-envio' }));
 });
 
 void importarAcessosIniciais.finally(() => server.listen(PORT, '0.0.0.0', () => {

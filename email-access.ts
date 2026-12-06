@@ -147,6 +147,7 @@ export function createEmailAccessGuard(store: AcessoAbasStore) {
       throw new AuthError(405, 'Método não permitido.');
     }
     const envios: Record<string, AbaDispositivo> = {
+      '/api/abastecimento/enviar': 'salvos',
       '/api/apontamento': 'insumos', '/api/apontamento/mao-de-obra': 'mao-de-obra',
       '/api/irrigacao': 'irrigacao', '/api/perdas': 'perdas', '/api/biometria/lancamentos': 'biometria',
     };
