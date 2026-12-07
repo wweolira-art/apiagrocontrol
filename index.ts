@@ -1,3 +1,4 @@
+import { atenderFrentistasBomba } from './api-frentistas-bomba.mjs';
 import { atenderEnvioAbastecimento } from './api-envio-abastecimento.mjs';
 import { readAuthBody } from './auth.ts';
 import { atenderBomba } from './api-bomba.mjs';
@@ -341,6 +342,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', `http://localhost:${PORT}`);
 
   if (await authGuard(req, res, url.pathname)) return;
+  if (await atenderFrentistasBomba(req, res, url, consultarSql)) return;
   if (await atenderEnvioAbastecimento(req, res, url, consultarSql, withOracleGravacao, readAuthBody)) return;
   if (await atenderBomba(req, res, url, consultarSql)) return;
   if (await atenderBiometriaLocal(req, res, url, SERVER_DIR)) return;
