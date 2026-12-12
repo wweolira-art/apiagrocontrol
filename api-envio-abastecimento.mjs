@@ -28,7 +28,7 @@ export function validarAbastecimento(body) {
   const observacao = [String(body.observacao ?? '').trim(), body.hora ? `Hora informada: ${body.hora}` : ''].filter(Boolean).join('\n');
   if (Buffer.byteLength(observacao, 'utf8') > 4000) throw falha('Observação muito longa (máximo 4000 bytes).');
   const entrada = { grupo: Number(gef[1]), empresa: Number(gef[2]), filial: Number(gef[3]), data,
-    inicio: body.horaInicio, fim: body.horaFim, funcionario: numero('codFuncionario'), equipamento: numero('codEquipamento'),
+    inicio: body.horaInicio, fim: body.horaFim, funcionario: numero('codFuncionario'), frentista: numero('frentista'), equipamento: numero('codEquipamento'),
     bomba: numero('bomba'), quantidade: numero('quantidade', false, true), km: numero('kmHr', false, true),
     servico: numero('servico', true), fazenda: numero('fazenda', true), talhao: numero('talhao', true), observacao };
   if (entrada.quantidade <= 0) throw falha('Quantidade deve ser maior que zero.');
@@ -39,7 +39,7 @@ export const SQL_INSERT = `INSERT INTO CSINTEGRACAO.ABASTECIMENTOS_POSTO
  (COD_GRUPOEMPRESA,COD_EMPRESA,COD_FILIAL,COD_GRUPOEMPRESAEQUIPAMENTO,COD_EQUIPAMENTO,
  COD_FUNCIONARIO,FRENTISTA,COD_BOMBA,DATA,QTDE_LITROS,KM_HO,HORA_INI,HORA_FIM,
  COD_OPERACAOAGRICOLA,COD_FAZENDA,TALHAO,OBSERVACAO,IDENTIFICACAO)
- VALUES (:grupo,:empresa,:filial,:grupo,:equipamento,:funcionario,:funcionario,:bomba,
+ VALUES (:grupo,:empresa,:filial,:grupo,:equipamento,:funcionario,:frentista,:bomba,
  TO_DATE(:data,'DD/MM/YYYY'),:quantidade,:km,:inicio,:fim,:servico,:fazenda,:talhao,:observacao,:identificacao)
  RETURNING COD_ABAST INTO :codigo`;
 
