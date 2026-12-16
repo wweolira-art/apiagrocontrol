@@ -11,7 +11,7 @@ npm ci
 Copy-Item .env.example .env
 ```
 
-Preencha o `.env` com os dados do seu servidor. Configure o cadastro ORDS de usuários, permissões, conexão Oracle e domínio ngrok conforme o ambiente.
+Preencha o `.env` com os dados do seu servidor. O login consulta a tabela `usuarios_local` no SQLite indicado por `CONTROLE_AGRICOLA_DB_PATH`; configure o caminho para o mesmo banco usado pelo ControleAgricola. As rotas administrativas de consulta e manutenção de usuários continuam usando a configuração ORDS existente. Configure também permissões, conexão Oracle e domínio ngrok conforme o ambiente.
 
 ```powershell
 npm start

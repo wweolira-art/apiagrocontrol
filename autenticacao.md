@@ -2,9 +2,19 @@
 
 A API valida as senhas e mantém sessões opacas com validade de oito horas. A API independente preserva as sessões em `data/sessoes.json` entre reinícios, armazenando somente o hash do token, o identificador do usuário e a expiração. Preserve e restrinja o acesso a essa pasta; não publique seu conteúdo. Sessões perdidas antes desta atualização exigem novo login. Use uma instância da API; múltiplas instâncias exigem um armazenamento compartilhado de sessões e limites de tentativas.
 
-O aplicativo chama `/api/auth/login`, recebe os dados públicos do usuário e um token, e envia esse token nas chamadas à API. O servidor consulta o perfil e a situação do usuário a cada chamada protegida. Nome ou e-mail contendo “admin” não concedem acesso. Hashes de senha não são enviados ao aplicativo.
+O aplicativo chama `/api/auth/login`, recebe os dados públicos do usuário e um token, e envia esse token nas chamadas à API. Nome ou e-mail contendo “admin” não concedem acesso. Hashes de senha não são enviados ao aplicativo.
 
-## Preparação no banco e na ORDS
+## Login local
+
+O login (`POST /api/auth/login`) valida e-mail ou matrícula na tabela `usuarios_local` do SQLite compartilhado com o ControleAgricola. Configure `CONTROLE_AGRICOLA_DB_PATH` no `.env` do servidor para apontar ao arquivo `PlanejamentoAgricola/data/planejamento.db`. A API abre esse banco somente para leitura: não sincroniza usuários e não grava tentativas ou último acesso nele. O banco e a tabela precisam existir e estar acessíveis pelo usuário do processo da API.
+
+Os hashes SHA-256 e scrypt gerados pelo ControleAgricola são aceitos. Usuários inativos ou com identificador duplicado não conseguem entrar. Se o arquivo ou a tabela estiver indisponível, o login falha com erro de configuração/serviço; não consulta a ORDS como alternativa.
+
+## Cadastro administrativo de usuários
+
+As rotas `/api/usuarios` de listagem, criação e atualização continuam consultando o cadastro ORDS, conforme a implementação existente. Alterações feitas nessas rotas não atualizam automaticamente `usuarios_local`; mantenha o processo de sincronização do ControleAgricola para que os usuários e senhas locais estejam atualizados.
+
+### Configuração ORDS para administração
 
 Estas etapas são manuais. Nenhum script desta alteração modifica o banco remoto automaticamente.
 
@@ -26,9 +36,7 @@ Estas etapas são manuais. Nenhum script desta alteração modifica o banco remo
 
 ## Contas existentes
 
-O padrão aceita somente hashes scrypt. Senhas em texto puro deixam de funcionar: redefina-as com o gerador de hash.
-
-Se houver hashes SHA256 legados, ative temporariamente `AUTH_ALLOW_LEGACY_SHA256=true` no servidor. Cada login válido substitui o hash por scrypt, com salt aleatório. Depois da janela de migração, volte para `false` e redefina a senha das contas restantes. Não há alteração automática de perfil: contas sem perfil explícito recebem somente acesso de operador.
+O login local aceita hashes scrypt e SHA-256 compatíveis com o ControleAgricola. Senhas em texto puro não são aceitas. O login não altera hashes nem perfis no SQLite; contas sem perfil reconhecido recebem acesso de operador.
 
 Administradores podem listar e criar usuários por `/api/usuarios`; o servidor exige sessão de administrador e senha nova de no mínimo 12 caracteres. Desativar uma conta ou retirar o perfil no banco vale na próxima chamada à API.
 

@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
 
 const scrypt = promisify(scryptCallback);
 const WINDOW_MS = 15 * 60 * 1000;
@@ -50,6 +51,28 @@ export async function verifyPassword(password: string, stored: string, allowLega
   return false;
 }
 
+/** Verifica os mesmos hashes usados pelo ControleAgricola, sem alterar o SQLite compartilhado. */
+async function verifyControleAgricolaPassword(password: string, stored: string): Promise<boolean> {
+  if (password.length > 1024) return false;
+  if (/^[a-f\d]{64}$/i.test(stored)) {
+    return timingSafeEqual(createHash('sha256').update(password).digest(), Buffer.from(stored, 'hex'));
+  }
+  const parts = stored.split('$');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, salt, encoded] = parts;
+  if (!/^[A-Za-z0-9_-]{11,86}$/.test(salt) || !/^[A-Za-z0-9_-]{22,171}$/.test(encoded)) return false;
+  const expected = Buffer.from(encoded, 'base64url');
+  const decodedSalt = Buffer.from(salt, 'base64url');
+  if (expected.length < 16 || expected.length > 128 || expected.toString('base64url') !== encoded || decodedSalt.toString('base64url') !== salt) return false;
+  try {
+    for (const value of [salt, decodedSalt]) {
+      const actual = (await scrypt(password, value, expected.length)) as Buffer;
+      if (timingSafeEqual(actual, expected)) return true;
+    }
+  } catch { return false; }
+  return false;
+}
+
 function publicUser(row: Account) {
   return {
     idUsuario: Number(row.id_usuario),
@@ -69,6 +92,7 @@ function active(row: Account | undefined): row is Account {
 export function createAuth(options: {
   url: string;
   token: string;
+  localDatabasePath?: string;
   buscarFuncionario?: (codigo: number) => Promise<{ codigo: number; nome: string }>;
   allowLegacy?: boolean;
   fetch?: typeof fetch;
@@ -77,6 +101,36 @@ export function createAuth(options: {
 }) {
   const request = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
+  const useLocalLogin = options.localDatabasePath !== undefined;
+  let sharedUsersDb: DatabaseSync | null = null;
+  function sharedUsersDatabase() {
+    const file = options.localDatabasePath?.trim();
+    if (!file) throw new AuthError(503, 'Configure CONTROLE_AGRICOLA_DB_PATH para autenticar usuários pelo SQLite local.');
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) throw new AuthError(503, 'Banco local do ControleAgricola não encontrado. Confira CONTROLE_AGRICOLA_DB_PATH.');
+    try {
+      if (!sharedUsersDb) {
+        sharedUsersDb = new DatabaseSync(file, { readOnly: true, timeout: 5000 });
+        sharedUsersDb.prepare(`SELECT id_usuario, cod_funcionario, nome, email, senha_hash, perfil, ativo, data_cadastro, data_ultimo_login FROM usuarios_local LIMIT 0`).all();
+      }
+      return sharedUsersDb;
+    } catch {
+      sharedUsersDb?.close();
+      sharedUsersDb = null;
+      throw new AuthError(503, 'Não foi possível ler o cadastro usuarios_local no SQLite do ControleAgricola.');
+    }
+  }
+  function localByEmail(email: string): Account | undefined {
+    try {
+      const rows = sharedUsersDatabase().prepare(`SELECT id_usuario, cod_funcionario, nome, email, senha_hash, perfil, ativo, data_cadastro, data_ultimo_login FROM usuarios_local WHERE email = ? COLLATE NOCASE LIMIT 2`).all(email) as Account[];
+      return rows.length === 1 ? rows[0] : undefined;
+    } catch (error) { if (error instanceof AuthError) throw error; throw new AuthError(503, 'Não foi possível consultar o cadastro local de usuários.'); }
+  }
+  function localByCodFuncionario(codigo: number): Account | undefined {
+    try {
+      const rows = sharedUsersDatabase().prepare(`SELECT id_usuario, cod_funcionario, nome, email, senha_hash, perfil, ativo, data_cadastro, data_ultimo_login FROM usuarios_local WHERE cod_funcionario = ? LIMIT 2`).all(codigo) as Account[];
+      return rows.length === 1 ? rows[0] : undefined;
+    } catch (error) { if (error instanceof AuthError) throw error; throw new AuthError(503, 'Não foi possível consultar o cadastro local de usuários.'); }
+  }
   const sessions = new Map<string, { id: number; expires: number | null; user?: ReturnType<typeof publicUser> }>();
   if (options.sessionFile) {
     try {
@@ -159,17 +213,23 @@ export function createAuth(options: {
       ? Number.isSafeInteger(codigo) && codigo > 0
       : usuario.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(usuario);
     if (!identidadeValida || !password || password.length > 1024) throw new AuthError(401, 'Usuário ou senha inválidos.');
-    const row = porCodigo ? await byCodFuncionario(codigo) : await byEmail(usuario);
-    const valid = await verifyPassword(password, row?.senha_hash ?? '', options.allowLegacy);
+    const row = useLocalLogin
+      ? (porCodigo ? localByCodFuncionario(codigo) : localByEmail(usuario))
+      : (porCodigo ? await byCodFuncionario(codigo) : await byEmail(usuario));
+    const valid = useLocalLogin
+      ? await verifyControleAgricolaPassword(password, row?.senha_hash ?? '')
+      : await verifyPassword(password, row?.senha_hash ?? '', options.allowLegacy);
     if (!active(row) || !valid) throw new AuthError(401, 'Usuário ou senha inválidos.');
-    const hash = row.senha_hash?.startsWith('scrypt$') ? row.senha_hash : await hashPassword(password);
-    await ords(String(row.id_usuario), 'PUT', {
-      id_usuario: row.id_usuario, cod_funcionario: row.cod_funcionario ?? null, nome: row.nome, email: row.email,
-      ...(row.perfil !== undefined ? { perfil: row.perfil } : {}), ativo: row.ativo,
-      data_cadastro: row.data_cadastro,
-      senha_hash: hash,
-      data_ultimo_login: new Date(now()).toISOString(),
-    });
+    if (!useLocalLogin) {
+      const hash = row.senha_hash?.startsWith('scrypt$') ? row.senha_hash : await hashPassword(password);
+      await ords(String(row.id_usuario), 'PUT', {
+        id_usuario: row.id_usuario, cod_funcionario: row.cod_funcionario ?? null, nome: row.nome, email: row.email,
+        ...(row.perfil !== undefined ? { perfil: row.perfil } : {}), ativo: row.ativo,
+        data_cadastro: row.data_cadastro,
+        senha_hash: hash,
+        data_ultimo_login: new Date(now()).toISOString(),
+      });
+    }
     for (const [key, session] of sessions) if (session.expires !== null && session.expires <= now()) sessions.delete(key);
     if (sessions.size >= 10_000) throw new AuthError(503, 'Limite de sessões atingido. Tente novamente mais tarde.');
     const token = randomBytes(32).toString('base64url');

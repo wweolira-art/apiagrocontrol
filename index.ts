@@ -58,6 +58,7 @@ const verificarAcessoAba = createEmailAccessGuard(acessoAbasLocal);
 const authGuard = createAuthGuard(createAuth({
   buscarFuncionario: buscarFuncionarioUsuario,
   sessionFile: path.join(SERVER_DIR, 'data', 'sessoes.json'),
+  localDatabasePath: process.env.CONTROLE_AGRICOLA_DB_PATH ?? '',
   url: process.env.ORDS_AUTH_USUARIOS_URL ?? '',
   token: process.env.ORDS_AUTH_TOKEN ?? '',
   allowLegacy: process.env.AUTH_ALLOW_LEGACY_SHA256 === 'true',
