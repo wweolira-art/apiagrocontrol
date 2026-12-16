@@ -12,7 +12,7 @@ Os hashes SHA-256 e scrypt gerados pelo ControleAgricola são aceitos. Usuários
 
 ## Cadastro administrativo de usuários
 
-As rotas `/api/usuarios` de listagem, criação e atualização continuam consultando o cadastro ORDS, conforme a implementação existente. Alterações feitas nessas rotas não atualizam automaticamente `usuarios_local`; mantenha o processo de sincronização do ControleAgricola para que os usuários e senhas locais estejam atualizados.
+As rotas `/api/usuarios` de listagem, criação e atualização continuam consultando o cadastro ORDS, conforme a implementação existente. Alterações feitas nessas rotas não atualizam automaticamente `usuarios_local`; mantenha o processo de sincronização do ControleAgricola para que os usuários e senhas locais estejam atualizados. As liberações de abas são importadas do endpoint configurado em `ORDS_ACESSO_ABA_URL` para a tabela `acesso_abas` no mesmo SQLite, somente quando essa tabela ainda está vazia. Após essa carga inicial, consultas e alterações de permissões usam o SQLite.
 
 ### Configuração ORDS para administração
 

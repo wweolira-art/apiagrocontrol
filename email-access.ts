@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ABAS_DISPOSITIVO, ABAS_OBRIGATORIAS, type AbaDispositivo, type AcessoUsuario } from './device-tabs.ts';
 import { AuthError, readAuthBody } from './auth.ts';
 
-export const DEFAULT_ACCESS_URL = 'https://g58645a2c384a96-bd1.adb.sa-saopaulo-1.oraclecloudapps.com/ords/admin/app_acesso_aba/';
+export const DEFAULT_ACCESS_URL = 'https://g58645a2c384a96-bdlj.adb.sa-saopaulo-1.oraclecloudapps.com/ords/admin/app_acesso_aba_api/';
 const validTabs = new Set<string>(ABAS_DISPOSITIVO.map(item => item.id));
 type Row = { id_usuario: number; aba: string; links?: { rel: string; href: string }[] };
 

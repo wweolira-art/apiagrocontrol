@@ -49,8 +49,12 @@ import {
 
 carregarEnv(path.join(SERVER_DIR, '.env'));
 
+const controleAgricolaDbPath = process.env.CONTROLE_AGRICOLA_DB_PATH?.trim();
+if (!controleAgricolaDbPath || !fs.existsSync(controleAgricolaDbPath) || !fs.statSync(controleAgricolaDbPath).isFile()) {
+  throw new Error('Configure CONTROLE_AGRICOLA_DB_PATH para um arquivo SQLite existente do ControleAgricola.');
+}
 const acessoAbasOrds = createEmailAccessStore({ url: process.env.ORDS_ACESSO_ABA_URL || DEFAULT_ACCESS_URL, token: process.env.ORDS_ACESSO_ABA_TOKEN || '' });
-const acessoAbasLocal = createAcessoAbasSqlite(path.join(SERVER_DIR, 'data', 'acesso-abas.sqlite'));
+const acessoAbasLocal = createAcessoAbasSqlite(controleAgricolaDbPath);
 const importarAcessosIniciais = acessoAbasLocal.importarOrdsSeVazio(acessoAbasOrds)
   .then((usuarios) => { if (usuarios) console.log(`Liberações importadas da ORDS para SQLite: ${usuarios} usuários.`); })
   .catch((erro: unknown) => console.warn(`Não foi possível importar liberações da ORDS: ${erro instanceof Error ? erro.message : String(erro)}`));
