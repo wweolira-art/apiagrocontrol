@@ -676,7 +676,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (req.method === 'GET' && url.pathname === '/api/perdas/cadastros') {
-    void comOracleDoPedido(req, () => listarCadastrosPerda())
+    void comOracleDoPedido(req, () => listarCadastrosPerda(url.searchParams.get('combustivel') === '1'))
       .then((resultado) => {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(resultado));

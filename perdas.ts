@@ -209,6 +209,19 @@ SELECT DISTINCT e.cod_equipamento, TRIM(e.descricao) AS descricao
  ORDER BY e.cod_equipamento
 `;
 
+const EQUIPAMENTOS_COM_COMBUSTIVEL_SQL = `
+SELECT DISTINCT e.cod_equipamento, TRIM(e.descricao) AS descricao
+  FROM automotivo.equipamento e
+ WHERE NVL(e.ativo, 'S') = 'S'
+   AND EXISTS (
+     SELECT 1 FROM automotivo.equipamento_combustivel c
+      WHERE c.cod_grupoempresa = e.cod_grupoempresa
+        AND c.cod_equipamento = e.cod_equipamento
+        AND c.cod_combustivel > 0
+   )
+ ORDER BY e.cod_equipamento
+`;
+
 const OPERADORES_SQL = `
 SELECT s.cdgfuncionario AS cod_operador,
        TRIM(s.cscfuncionario) AS nome
@@ -240,14 +253,14 @@ function uniqTalhoes(talhoes: TalhaoPerdaCadastro[]): TalhaoPerdaCadastro[] {
   return [...porChave.values()];
 }
 
-export async function listarCadastrosPerda(): Promise<CadastrosPerda> {
+export async function listarCadastrosPerda(soComCombustivel = false): Promise<CadastrosPerda> {
   const [fazRows, talRows, corteRows, tipoRows, frenteRows, equipRows, opRows, paramRows] = await Promise.all([
     consultarSql(FAZENDAS_SQL),
     consultarSql(TALHOES_SQL),
     consultarSql(TIPOS_CORTE_SQL).catch(() => []),
     consultarSql(TIPOS_PERDA_SQL).catch(() => []),
     consultarSql(FRENTES_SQL).catch(() => []),
-    consultarSql(EQUIPAMENTOS_SQL).catch(() => []),
+    consultarSql(soComCombustivel ? EQUIPAMENTOS_COM_COMBUSTIVEL_SQL : EQUIPAMENTOS_SQL),
     consultarSql(OPERADORES_SQL).catch(() => []),
     consultarSql(PARAMETROS_SQL).catch(() => []),
   ]);
