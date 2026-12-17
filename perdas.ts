@@ -203,18 +203,9 @@ SELECT f.cod_frente, TRIM(f.descricao) AS descricao
 `;
 
 const EQUIPAMENTOS_SQL = `
-SELECT e.cod_equipamento, TRIM(e.descricao) AS descricao
+SELECT DISTINCT e.cod_equipamento, TRIM(e.descricao) AS descricao
   FROM automotivo.equipamento e
- WHERE e.cod_grupoempresa = 1
-   AND NVL(e.ativo, 'S') = 'S'
-   AND NVL(e.bloqueado, 'N') <> 'S'
-   AND (
-     e.cod_classificacao = 25
-     OR UPPER(e.descricao) LIKE '%COLHEIT%'
-     OR EXISTS (
-       SELECT 1 FROM agricola.perdas p WHERE p.cod_equipamento = e.cod_equipamento
-     )
-   )
+ WHERE NVL(e.ativo, 'S') = 'S'
  ORDER BY e.cod_equipamento
 `;
 
